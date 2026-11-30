@@ -87,7 +87,7 @@ results = query_tra_timetable(
     ride_date="2027/01/01",    # YYYY/MM/DD，預設為今天
     start_time="08:00",        # HH:MM，預設 00:00
     end_time="12:00",          # HH:MM，預設 23:59
-    train_type="ALL",          # ALL: 全部, 1: 對號, 2: 非對號
+    train_type="ALL",          # ALL: 全部, RESERVED_TRAIN: 對號, NON_RESERVED: 非對號（亦相容舊版 1/2）
     query_by_departure=True,   # True: 依出發時間, False: 依抵達時間
 )
 
@@ -101,7 +101,6 @@ for t in results:
 
 | 狀況 | 可能原因與處理 |
 | --- | --- |
-| `RuntimeError: 無法取得 _csrf token` | 台鐵網頁結構已變更，需更新解析邏輯 |
 | `requests.exceptions.*` / 逾時 | 網路無法連線至台鐵官網，或請求逾時（10 秒） |
 | 查詢結果為 0 班 | 日期超出開放範圍、時間區間內無直達車，或站名不在 `STATION_MAP`（此時會直接把輸入當作代碼送出） |
 | 站名查不到 | 請使用「臺」而非「台」，或到 [station_map.py](station_map.py) 補上站點 |

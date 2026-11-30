@@ -6,6 +6,16 @@ from station_map import STATION_MAP
 # 常見台鐵車站代碼對照表（若需其他站點，可從網頁原始碼中補齊）
 
 
+# 車種篩選對照（保留舊版代碼相容性）
+TRAIN_TYPE_MAP = {
+    "ALL": "ALL",
+    "1": "RESERVED_TRAIN",
+    "2": "NON_RESERVED",
+    "RESERVED_TRAIN": "RESERVED_TRAIN",
+    "NON_RESERVED": "NON_RESERVED",
+}
+
+
 def query_tra_timetable(
     start_station: str,
     end_station: str,
@@ -24,7 +34,7 @@ def query_tra_timetable(
         ride_date (str): 乘車日期，格式 "YYYY/MM/DD"，預設為今天
         start_time (str): 查詢起始時間，格式 "HH:MM"，預設 "00:00"
         end_time (str): 查詢結束時間，格式 "HH:MM"，預設 "23:59"
-        train_type (str): 車種篩選 ("ALL": 全部, "1": 對號, "2": 非對號)
+        train_type (str): 車種篩選 ("ALL": 全部, "RESERVED_TRAIN": 對號, "NON_RESERVED": 非對號；亦相容舊版 "1"/"2")
         query_by_departure (bool): True 為依出發時間查詢，False 為依抵達時間查詢
 
     Returns:
@@ -43,6 +53,7 @@ def query_tra_timetable(
     
     start_code = STATION_MAP.get(start_station, start_station)
     end_code = STATION_MAP.get(end_station, end_station)
+    train_type_value = TRAIN_TYPE_MAP.get(train_type, train_type)
 
     session = requests.Session()
     headers = {
@@ -50,30 +61,27 @@ def query_tra_timetable(
         "Referer": base_url,
     }
 
-    # 1. 先 GET 取得頁面與 _csrf token
+    # 1. 先 GET 取得頁面（建立 Session Cookie；新版頁面已無 _csrf，若仍存在則一併帶上）
     resp = session.get(base_url, headers=headers, timeout=10)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
-    
     csrf_input = soup.find("input", {"name": "_csrf"})
-    if not csrf_input:
-        raise RuntimeError("無法取得 _csrf token，網頁結構可能已變更。")
-    csrf_token = csrf_input["value"]
 
     # 2. 組合表單 Payload
     payload = {
-        "_csrf": csrf_token,
         "startStation": start_code,
         "endStation": end_code,
-        "transfer": "ONE",  # ONE: 直達, ALL: 全部(含轉乘)
+        "trainTypeList": train_type_value,
+        "transfer": "ONE",  # ONE: 限直達, NORMAL: 接受轉乘, MORE_THAN_ONE: 指定轉乘車站
         "rideDate": ride_date,
         "startOrEndTime": "true" if query_by_departure else "false",
         "startTime": start_time,
         "endTime": end_time,
-        "trainTypeList": train_type,
-        "queryClassification": "NORMAL",
-        "_isQryByStation": "on",
+        "queryClassification": "NORMAL",  # NORMAL: 一般, BUSINESS: 騰雲座艙, FREE_SEAT: 自由座
+        "query": "",
     }
+    if csrf_input and csrf_input.get("value"):
+        payload["_csrf"] = csrf_input["value"]
 
     # 3. 送出 POST 查詢
     post_resp = session.post(query_url, data=payload, headers=headers, timeout=10)
